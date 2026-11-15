@@ -1,0 +1,9 @@
+{
+  "last_report_path": "C:\\Users\\dshap\\AppData\\Local\\hermes\\logs\\curator\\20261115-184346",
+  "last_run_at": "2026-11-15T18:43:46.584026+00:00",
+  "last_run_duration_seconds": 0.231581,
+  "last_run_summary": "auto: no changes; llm: skipped (consolidation off)",
+  "last_run_summary_shown_at": null,
+  "paused": false,
+  "run_count": 1
+}
