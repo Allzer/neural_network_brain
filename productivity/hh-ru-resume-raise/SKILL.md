@@ -26,9 +26,14 @@ explicitly). Open the profile URL directly:
    «Поднять в поиске» (one ref per resume, e.g. `lnk-7`, `lnk-8`).
 4. Click each raise link by ref: `drive_preview action="click", ref=…`. No confirmation modal
    appears; after the click the link disappears and the card text becomes «Поднять в HH:MM».
-5. Verify by reading the resume section again (and after a reload): every resume shows
-   «Поднять в HH:MM» and no «Поднять в поиске» link remains in `elements` (a «Дополнить» link
-   replaces it).
+   **Click ONLY links labeled «Поднять в поиске».** Never click other card controls («Открыть»,
+   «Дополнить», «Настройки поиска», resume titles, «Автоподнятие» etc.) — they navigate to edit/
+   visibility/settings pages and are out of scope for a raise run.
+5. Verify by reading the resume section again (and after a reload): every raised resume shows
+   «Поднять в HH:MM» and no «Поднять в поиске» link remains for it. Cards already on cooldown show
+   their next slot from the start; list them as cooldown, not as raised.
+   Note: after a reload the resume card order can change (raised ones move to the top) — match cards
+   by resume title, not by position.
 6. Report in Russian: which resumes were raised, what time the run happened, and when to repeat.
 
 ## Searching for vacancies
@@ -45,11 +50,24 @@ explicitly). Open the profile URL directly:
   salary, format, stack match, link) and ask whether to apply.
 
 ## Rules and pitfalls
+- **Only click «Поднять в поиске»** (raise link). This is the single action of this task: no
+  «Открыть», no «Дополнить», no visibility/search-settings edits, no «Откликнуться».
+- Resume card showing «Многие не видят ваше резюме» + «Открыть» (no «Поднять в поиске» link):
+  the resume's visibility is restricted, so it cannot be raised. Skip it (do NOT click «Открыть» —
+  it leads to the «Видимость резюме» page), do not change visibility without explicit permission,
+  and report it to the user as "не поднимается: ограниченная видимость".
 - Cooldown: free raise is once every 4 hours per resume; the card shows the next available slot
-  as «Поднять в HH:MM» (Moscow time, same for all resumes raised together). Next run = that time,
-  e.g. run at 11:15 → repeat at 15:15 MSK the same day.
+  as «Поднять в HH:MM» (same for all resumes raised together). Next run = that time, e.g. run at
+  11:15 → repeat at 15:15 the same day. HH renders the time in the browser/app local timezone —
+  not necessarily Moscow; compare with the local clock (a fresh raise shows now+4h).
 - If «Поднять в HH:MM» is already shown before any click, the resume is on cooldown — do not claim
   a raise happened; report the time it becomes available.
+- Captcha: if a captcha appears instead of the page, do not solve/guess it — stop and tell the user
+  in chat that a captcha blocks the run.
+- Inventory via `drive_preview action="elements"` can omit some cards (e.g. a card without links,
+  or later cards when the list is long) — trust `desktop_preview action="read"` for the full list of
+  resumes and their states, and map each «Поднять в поиске» ref to its resume by the preceding card
+  title in the read text.
 - After `drive_preview action="reload"`, `desktop_preview action="read"` may answer «The page has not
   finished loading…» for a few seconds; call `drive_preview action="elements"` to confirm the new DOM,
   then read again. Refs are stale after reload — re-inventory before clicking.
