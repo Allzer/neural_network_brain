@@ -332,6 +332,11 @@ One-vision-call workflow (verified 09:56:16 -> 09:57:54 = 98 s + final vision �
 5. ONE `vision_analyze` on the final screenshot: chat header, message text, time, checkmarks, input placeholder.
 
 ## Pitfalls
+- `hermes send --to telegram` fails with «No home channel set for telegram…» when the active profile's
+  `.env` lacks `TELEGRAM_HOME_CHANNEL`: fix with `hermes config set TELEGRAM_HOME_CHANNEL <chat_id>`
+  (writes it into that profile's `.env`); verify with `hermes send --to telegram '<test>' --json`.
+  `hermes send --list telegram` can still print «(no channels discovered yet)» (channel directory) even
+  when sending by home channel works — do not treat that line as a failure.
 - `tg_fast.py` can exit 6 «INPUT NOT CLEARED» while the message actually WAS sent: the post-Enter screenshot sometimes catches a transient KDE window-switcher/overview (Firefox thumbnails), which breaks the PIL template diff. Before resending, take a fresh `spectacle -f` shot and confirm in the open chat that the bubble with link preview and ✓✓ appeared and the input is empty — never resend blindly.
 - Clicking without re-activation hits Hermes window instead (observed: `ls`-time gaps).
 - `wl-paste` without `--list-types` fails on non-text clipboard data; `wl-copy` destroys the previous clipboard.
