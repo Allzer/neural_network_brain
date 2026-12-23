@@ -1,6 +1,6 @@
 ---
 name: telegram-desktop-wayland
-description: "Telegram Desktop: switch accounts, send messages (Wayland)"
+description: "Telegram: Hermes bot by default; Desktop GUI for accounts"
 version: 1.0.0
 platforms: [linux]
 metadata:
@@ -9,7 +9,32 @@ metadata:
     category: desktop
 ---
 
-# Telegram Desktop automation on KDE Plasma Wayland
+# Telegram messaging: bot by default; Telegram Desktop automation on KDE Plasma Wayland
+
+## DEFAULT PATH — send through the Hermes bot first
+Unless the user **explicitly** names a recipient/chat to open or an account to send from
+(or says «с моего аккаунта» / «через мой Telegram»), send via the gateway bot with `hermes send`.
+Do NOT drive Telegram Desktop for a plain «напиши в телеграм».
+
+```bash
+hermes send --to telegram 'текст сообщения'      # home channel = «Денис» (908752273)
+hermes send --list telegram                      # see configured targets (telegram:Денис [908752273])
+hermes send --to telegram 'MEDIA:/abs/path.png'  # attachment
+```
+
+Facts (verified 23.12.2026):
+- Credentials come from `~/.hermes/.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USERS=908752273`,
+  `TELEGRAM_HOME_CHANNEL=908752273`) — no running gateway, no GUI, no account switching, ~1 s, headless-safe.
+- `telegram` (without id) = home channel = the user's DM with the bot («Денис», chat id 908752273).
+- A bot can only write into chats it already knows (the user's DM, or a group it was added to).
+  For any other person the bot cannot start a DM — then, and only then, fall back to Telegram Desktop
+  and tell the user the message will come from their personal account.
+- Exit codes: 0 ok, 1 delivery error, 2 usage error; `--json` for machine-readable result.
+
+Use the Desktop procedures below when: the user names a chat/person to open, names an account
+(e.g. «Denis Shapkarin»), asks for «Избранное»/Saved Messages, or the bot cannot reach the target.
+
+## Telegram Desktop automation (explicit account / chat requests)
 
 Use when you need to send a message in Telegram Desktop (any chat, Saved Messages / Избранное)
 or switch between Telegram accounts on this machine.
@@ -307,6 +332,7 @@ One-vision-call workflow (verified 09:56:16 -> 09:57:54 = 98 s + final vision �
 5. ONE `vision_analyze` on the final screenshot: chat header, message text, time, checkmarks, input placeholder.
 
 ## Pitfalls
+- `tg_fast.py` can exit 6 «INPUT NOT CLEARED» while the message actually WAS sent: the post-Enter screenshot sometimes catches a transient KDE window-switcher/overview (Firefox thumbnails), which breaks the PIL template diff. Before resending, take a fresh `spectacle -f` shot and confirm in the open chat that the bubble with link preview and ✓✓ appeared and the input is empty — never resend blindly.
 - Clicking without re-activation hits Hermes window instead (observed: `ls`-time gaps).
 - `wl-paste` without `--list-types` fails on non-text clipboard data; `wl-copy` destroys the previous clipboard.
 - If `spectacle` leaves no output file, retry it once and confirm the file exists before calling `vision_analyze`.

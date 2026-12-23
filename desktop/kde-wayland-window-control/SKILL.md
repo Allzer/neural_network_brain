@@ -83,6 +83,22 @@ window fills the work area, taskbar/panel and titlebar buttons stay visible. Do 
 `fullScreen = true` unless the user explicitly wants a borderless fullscreen mode.
 
 ## Finding/restoring a window
+- «Открой <app>» when the process already runs (`pgrep -af -i <app>`): do not launch a second instance — find
+  its window in `workspace.windowList()` by `resourceClass` (Firefox is `org.mozilla.firefox`; match
+  case-insensitively with `indexOf`), un-minimize it, set `workspace.activeWindow = win`, and report the
+  window's `active=true`, state and `frameGeometry` from the thrown tag. Only start the binary if no process
+  is running (or the user explicitly asked for a new window).
+  ```javascript
+  let w0 = null;
+  for (const w of workspace.windowList()) {
+      if (String(w.resourceClass || '').toLowerCase().indexOf('<app>') !== -1) w0 = w;
+  }
+  if (!w0) { throw new Error('TAG not found'); }
+  try { if (w0.minimized) w0.minimized = false; } catch (e) {}
+  workspace.activeWindow = w0;
+  throw new Error('TAG class=' + w0.resourceClass + ' mode=' + w0.maximizeMode + ' min=' + w0.minimized +
+    ' active=' + (workspace.activeWindow === w0));
+  ```
 - Restore: `tg.setMaximize(false, false)`.
 - Minimize: `tg.minimized = true`; un-minimize: `tg.minimized = false`.
 - List all windows (debug): build a string in the script and `throw new Error('TAG ' + recs.join(' ;; '))`;
