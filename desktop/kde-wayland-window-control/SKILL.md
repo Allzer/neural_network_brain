@@ -15,6 +15,11 @@ Use when you need to focus, raise, maximize/restore, minimize or find native Way
 (e.g. "разверни Telegram на весь экран"), or to click/type/send a message in a native Wayland app
 (e.g. "напиши в чат X сообщение Y"). Window management is Part 1; pointer/keyboard input is Part 2.
 
+**Prefer the `kde_desktop` MCP server for routine work first** — skill `kde-desktop-mcp`, tools
+`mcp__kde__list_windows` / `window_action` / `screenshot` / `click` / `type_text` / `press_key` wrap everything
+below in one call (no hand-written KWin scripts, journal greps or vision round-trips). Drop to the manual
+recipe here when the MCP tools are not available in the session or the task needs custom KWin scripting.
+
 ## Scope / what this covers
 - Finding any open window (captions, classes, geometry, state) without `wmctrl`/`xdotool`.
 - Focusing/raising a window, maximizing it to the full work area (or restoring it), un-minimizing.
@@ -38,6 +43,7 @@ Use when you need to focus, raise, maximize/restore, minimize or find native Way
   `window.maximizeMode` (0=none,1=vert,2=horiz,3=full), `window.setMaximize(vertically, horizontally)`,
   `window.minimized` (read/write bool), `workspace.activeWindow = win` to focus/raise (assignment, not `win.activate()`).
 - There is NO `setMaximized()` / `maximized` property in KWin 6 — it throws "is not a function".
+- Close a window with `window.closeWindow()` (`window.close` is undefined). Dialogs such as `kdialog` can vanish when maximize/minimize is applied to them — test window actions on a normal window and restore its state.
 - `workspace.clientArea(...)` needs real C++ Output/VirtualDesktop objects; passing wrapper objects from plain JS throws
   "Passing incompatible arguments to C++ functions is not allowed" — read `frameGeometry` instead.
 - KWin's `print()` does not reach the journal, and **script JS exceptions DO** appear in the user journal.
