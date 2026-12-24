@@ -35,6 +35,20 @@ Use it instead of hand-writing KWin D-Bus scripts for ordinary desktop tasks.
 | `press_key(combo, repeat)` | uinput combo: `enter`, `esc`, `ctrl+v`, `ctrl+shift+t`, `alt+f4`, … |
 | `type_text(text, submit=False, activate="")` | wl-copy + Ctrl+V (+ optional Enter); overwrites the clipboard |
 | `system_status()` | uptime, loadavg, cpu %, mem/swap, disks, hwmon temps, battery, top processes |
+| `script_save(name, code, description, args_hint, interpreter, timeout)` | persist a reusable helper script (python or bash); syntax-checked before it is written, overwrite keeps run stats |
+| `script_list(query="")` | saved scripts with description, args_hint, interpreter, runs, last_run_at (most recently used first) |
+| `script_read(name)` | metadata + full source of one saved script |
+| `script_run(name, args="", timeout=0)` | run a saved script: exit code, duration, stdout/stderr; `args` is a shell-quoted string |
+| `script_delete(name)` | remove a saved script + metadata |
+
+Script registry (reuse of multi-step recipes): `<server dir>/scripts/<name>.{py,sh}` with a
+sidecar `<name>.json` (description, args_hint, interpreter, timeout, runs, last_run_at).
+`script_run` executes with the Hermes venv python (PIL available), cwd=`$HOME`, the user-session
+env injected, output clipped at 12 K chars, timeout capped at 110 s (Hermes' MCP call timeout is
+120 s). Before writing a desktop recipe from scratch, call `script_list` — a proven script may
+already be there. Seeded entry: `tg_send` (Telegram one-shot send, mirrors the
+`telegram-desktop-wayland` skill's `scripts/tg_fast.py`; if that skill script changes, re-save it
+through `script_save` — the registry copy is what `script_run` executes).
 
 Coordinates: logical px (1969x1108 here). Spectacle PNG pixels = logical × 1.3 — divide screenshot
 pixels by the scale (or have `vision_analyze` report the centre and convert).
@@ -46,6 +60,25 @@ pixels by the scale (or have `vision_analyze` report the centre and convert).
   stdio probe that reproduces Hermes' stripped env; use it after editing `server.py` (needs a python with `mcp` installed: the Hermes install venv).
 - `hermes mcp list|get|disable|enable kde` manage the registration; the run.sh launcher finds the
   interpreter that has `mcp` dynamically, so it survives Hermes updates/profile moves.
+
+## Extending the server
+
+1. Edit `server.py`: add `@mcp.tool()`, bump `VERSION`, return JSON through `_jout` / `_err` (never
+   raise from a tool); keep the input schema to plain `str`/`int` args with defaults.
+2. Test it in raw JSON-RPC first: `python3 <skill_dir>/scripts/mcp_probe.py '[ ["new_tool", {"arg": 1}] ]'`
+   — plus a deliberately bad call, expected to return `{"ok": false, "error": ...}`. The probe runs
+   under Hermes' stripped env, so it catches env bugs too.
+3. `hermes mcp test kde` — Hermes-side discovery (tool count grows by one, description visible).
+4. `kill $(pgrep -f kde_desktop/server.py)` — the next `mcp__kde__*` call re-spawns the server with
+   the new code (see Pitfalls); then `reload.mcp` (desktop Settings → Возможности → MCP → Save) or a new
+   chat to make the new tool callable in a session.
+5. Document the tool in the table above and any gotcha in Pitfalls. The generic authoring rules
+   (timeout budget, return shape, atomic state, registry pattern) live in the `hermes-agent` skill →
+   `references/native-mcp.md` → "Building a local stdio MCP server"; that skill is bundled, but Hermes
+   tracks user edits (`hermes skills list-modified`) and `hermes update` keeps them, so profile
+   lessons belong here.
+   The `tg_send` entry in the script registry is a copy — if `tg_fast.py` in the
+   `telegram-desktop-wayland` skill changes, re-save it via `script_save`.
 
 ## Pitfalls (learned the hard way)
 
@@ -65,3 +98,12 @@ pixels by the scale (or have `vision_analyze` report the centre and convert).
   `XDG_RUNTIME_DIR`, `DBUS_SESSION_BUS_ADDRESS`, `WAYLAND_DISPLAY` itself — keep that helper if extending it.
 - `type_text` cannot place a caret: for fields with prefilled text send `press_key("ctrl+a")` first
   (works in Qt/GTK entries; verified end-to-end against `kdialog --inputbox`).
+- After editing `server.py` the live gateway keeps running the old child process; `kill <pid>` of
+  `kde_desktop/server.py` does not break the agent — the client re-spawns the server on the next
+  `mcp__kde__*` call (`logs/mcp-stderr.log` logs a fresh `starting MCP server 'kde'`). But a chat
+  session freezes its `tools[]` at start, so newly added tool names only become callable after
+  `reload.mcp` (desktop Settings → Возможности → MCP → Save) or in a new chat; `hermes mcp test kde`
+  confirms the server-side discovery on its own.
+- `hermes mcp disable/enable kde` rewrites `config.yaml` but does NOT restart the already-connected
+  child process (gateway reconcile does not fire on that toggle alone) — kill the pid if you need the
+  new code in the live connection.

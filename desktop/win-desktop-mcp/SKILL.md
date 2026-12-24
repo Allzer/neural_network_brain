@@ -66,6 +66,17 @@ mouse/keyboard synthesis and system status, without PowerShell snippets per task
   background process, then drive it through the probe (`window_action activate`, `type_text`,
   `press_key`, `click`) and assert the log file.
 
+## Extending the server
+
+Authoring rules are platform-independent: `hermes-agent` skill → `references/native-mcp.md` →
+"Building a local stdio MCP server" (launcher that resolves the venv dynamically, stripped env,
+timeout budget under Hermes' 120 s call limit, JSON return shape, killing the live child process
+after editing `server.py`, `reload.mcp` for a frozen session).
+
+Optional but useful: `kde-desktop-mcp`'s script registry (`script_save` / `script_list` / `script_read` /
+`script_run` / `script_delete`, scripts in `<server dir>/scripts/<name>.{py,sh}` + `<name>.json`) lets
+the agent persist a multi-step recipe as a single MCP call instead of rewriting PowerShell/uinput code.
+
 ## Pitfalls (learned the hard way)
 
 - Installed `mcp` is 2.x: `from mcp.server.fastmcp import FastMCP` raises — use

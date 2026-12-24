@@ -48,8 +48,18 @@ Use when the user says «открой внутренний браузер / бр
 - Login walls: never invent credentials; use `browser_vault` on a login form or stop and tell the user.
 
 ## Known quirks
+- `desktop_preview`/`drive_preview` belong to the `desktop_ui` toolset, which Hermes grants only to
+  GUI-sourced sessions (`source == 'gui'`, i.e. a chat opened in Hermes Desktop). Cron/background
+  sessions have no desktop tools and cannot drive the pane — for periodic automation of a logged-in
+  site either run from a desktop chat or script the site with the preview browser's cookies
+  (`~/.config/Hermes/Partitions/hermes-preview/Cookies`, Chromium SQLite with unencrypted values).
 - No `browser.headed` config change is needed for this pane. (Setting `browser.headed true` only
   affects `browser_exec`'s Chromium and starts a separate visible window — not what's wanted.)
 - `browser_exec` daemon can hang after a killed Chromium (`Page.navigate timed out … waiting for the
   daemon`): kill the `browser_harness.daemon` and `chromium-*` PIDs, then retry. `pkill -f` with a
   pattern that appears in its own bash command line kills your own shell — kill by PID instead.
+- `desktop_preview` / `drive_preview` belong to the `desktop_ui` toolset, which is injected only into
+  chats opened from the Hermes Desktop window. Cron/scheduled sessions get no `desktop_ui` tools.
+  For a recurring site task either run it from a desktop chat or drive the site with a script that
+  reuses this pane's logged-in cookies (see `hh-ru-resume-raise/scripts/hh_resume_raise.py` for the
+  cookie + XSRF-token recipe).

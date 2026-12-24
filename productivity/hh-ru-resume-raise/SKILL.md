@@ -36,6 +36,30 @@ explicitly). Open the profile URL directly:
    by resume title, not by position.
 6. Report in Russian: which resumes were raised, what time the run happened, and when to repeat.
 
+## Scheduled (cron) run — script path
+Пошаговая инструкция, как собрать и перенести этот скрипт на другой компьютер/ОС, — в скилле `preview-cookie-cron-script`. Ниже — краткая суть.
+Cron sessions do NOT get the `desktop_ui` toolset (`desktop_preview` / `drive_preview`); only chats
+opened in the Hermes Desktop app do. Do not schedule a prompt that calls those tools — it will fail.
+Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (copy lives in
+`scripts/hh_resume_raise.py` of this skill; keep the `~/.hermes/scripts/` copy for cron):
+- Reads the logged-in session from the desktop preview browser's cookies
+  (`~/.config/Hermes/Partitions/hermes-preview/Cookies`, Chromium SQLite, values unencrypted) — the
+  user must have opened the pane once so the DB exists and holds `hhtoken`/`hhuid`/`hhul`.
+- GETs `https://hh.ru/applicant/profile/me`; parses `xsrfToken` and the `applicantResumes` state
+  (`_attributes.canTouch`, `nextTouchAt`, title, `hash`).
+- For each resume with `canTouch=true` (or `nextTouchAt <= now`) POSTs form
+  `resume=<hash>&undirectable=true` to `https://hh.ru/applicant/resumes/touch` with header
+  `X-Xsrftoken: <xsrfToken>`. Missing that header → 403 JS-challenge page; while on cooldown the
+  server answers `409 {"errorKey":"TOUCH_LIMIT_EXCEEDED"}` (proof auth/request are valid).
+- Re-reads the profile to verify and prints a Russian report with next available time (MSK).
+- Wire the cron job as an agent job with `enabled_toolsets: ["terminal"]` whose prompt is just
+  «запусти `python3 ~/.hermes/scripts/hh_resume_raise.py` и верни stdout». `no_agent` script-only
+  jobs cannot deliver to `inbox` (cronjob_manage refuses it) — use an agent run when Inbox delivery
+  is wanted. Delivery `inbox,telegram` works for agent jobs.
+- Telegram delivery is per-profile: `deliver: inbox,telegram` only works in a profile that (a) holds the bot token in its OWN `.env` — the gateway refuses to let two profiles share one token — and (b) has a home channel (`chat_id`) set there, e.g. via `/sethome` in the bot chat. Otherwise the run is blocked before any model call (`blocked_config: … has no gateway credentials configured`) or delivery fails with `No home channel set`. Keep exactly ONE job, in the token-owning profile (`~/.hermes/profiles/<name>/cron/jobs.json`) — a same-named duplicate in `~/.hermes/cron/jobs.json` is a silent no-op. Verify with `hermes send --to telegram --json` (bare target proves the home channel; `message_id` is the proof) and `hermes cron run <job_id>`, then check the `delivered to telegram:<chat> via live adapter … message_id=` log line. Transient Telegram timeouts happen — re-verify instead of reconfiguring. Details: `hermes-agent` skill, `references/messaging-delivery-and-profiles.md`.
+- Cooldown is enforced server-side; a run during cooldown must report the time from `nextTouchAt`
+  and never claim a raise.
+
 ## Searching for vacancies
 - Search URL (remote, Moscow, 1–3 yrs): `https://hh.ru/search/vacancy?text=Python+backend+%D1%80%D0%B0%D0%B7%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D1%87%D0%B8%D0%BA&schedule=remote&area=1&experience=between1And3&order_by=relevance`
   via `desktop_preview action="open"`.
@@ -73,6 +97,41 @@ explicitly). Open the profile URL directly:
   then read again. Refs are stale after reload — re-inventory before clicking.
 - Both resumes (or all cards) can be clicked in sequence in one pass; the page state updates
   server-side without reload, so read/elements delta is enough to confirm each click.
+
+## Scheduled (cron) raising
+- Cron sessions are not desktop sessions: the `desktop_ui` toolset (`desktop_preview` / `drive_preview`)
+  is only granted to sessions opened in the Hermes Desktop app (`source == 'gui'`), so a cron agent
+  cannot drive the right-panel browser and will fail with “tool not found”. Do not schedule the
+  preview-pane procedure directly from cron; use the cookie-based script below instead.
+- The Hermes preview browser (Electron partition `hermes-preview`) stores its hh.ru cookies in
+  `~/.config/Hermes/Partitions/hermes-preview/Cookies` (Chromium SQLite, values unencrypted). Copy the
+  DB before reading it, build a `name=value` Cookie header for `host_key LIKE '%hh.ru%'`.
+- Run `scripts/hh_resume_raise.py` (typically copied to `~/.hermes/scripts/hh_resume_raise.py`).
+  It fetches `/applicant/profile/me`, checks `Мои резюме`/`applicantResumes` for auth, parses each
+  resume's `_attributes` (`hash`, `canTouch`, `nextTouchAt`), POSTs `resume=<hash>&undirectable=true`
+  to `https://hh.ru/applicant/resumes/touch`, re-reads the profile to verify, and prints a Russian
+  report. Manual check: `python3 ~/.hermes/scripts/hh_resume_raise.py`.
+- The touch POST needs the page's XSRF token: parse `"xsrfToken":"<32 hex>"` from the profile HTML
+  (HTML-unescape first) and send it as header `X-Xsrftoken` together with `X-Requested-With:
+  XMLHttpRequest`, `Referer: https://hh.ru/applicant/profile/me`, `Origin: https://hh.ru` and
+  `Content-Type: application/x-www-form-urlencoded`. Without the token the endpoint returns 403
+  JS-challenge JSON; with it but during cooldown it returns 409 `{"errorKey":"TOUCH_LIMIT_EXCEEDED"}`.
+  Empty `fingerprintIteration2`/`fingerprintSp` fields are accepted.
+- Register it as a no-LLM cron job: `cronjob_manage action=update`, `script: "hh_resume_raise.py"`
+  (must be a bare filename relative to `~/.hermes/scripts/`, absolute paths are refused),
+  `no_agent: true`, `schedule: "every 2h"`, `deliver: "telegram"`. stdout is sent verbatim; an empty
+  stdout sends nothing. The 4-hour cooldown means every second 2-hour run is a no-op report.
+- Jobs live per profile (`~/.hermes/cron/jobs.json` for `default`, `~/.hermes/profiles/<name>/cron/jobs.json`
+  otherwise) and this job is easily duplicated across profiles: list BOTH stores, keep exactly one
+  enabled job, and place it in the profile that owns the bot token its `deliver` target needs.
+  The hh cooldown makes a duplicate harmless for hh.ru, but it doubles the reports and the copy in
+  a token-less profile fails in preflight before the script ever runs (`blocked_config`, the dashboard
+  shows it as ОШИБКА). The `cronjob_manage` tool only sees the active profile, so delete a stale copy
+  in another profile from the shell after backing up its jobs.json:
+  `hermes -p default cron remove <job_id>`, then confirm `hermes -p <profile> cron status` says
+  "No active jobs".
+- Do not try to emulate a desktop chat from cron (uinput clicks in the app window): it depends on an
+  unlocked screen, focus and fragile UI coordinates.
 
 ## End-to-end: find → verify → send link to Telegram
 1. Open the search URL above in `desktop_preview` (label «hh.ru — поиск»). The first `read` may answer

@@ -63,20 +63,3 @@ POSIX-newline files to CRLF.
 every Hermes tool and most Windows APIs. Prefer forward slashes in code
 and logs — avoids shell-escaping backslashes in bash.
 
-### File Creation / GUI Apps
-
-**`terminal(exit)` does NOT close GUI apps** — Notepad, VS Code, etc. are separate
-processes. Exiting the terminal session leaves them running. Use `subprocess.Popen`
-to launch apps and verify they opened (check window handle or process list).
-
-**File creation on Desktop** — Use `write_file()` with `C:\Users\<user>\Desktop\<file>`
-or verify with `ls -la "C:/Users/<user>/Desktop/"`. File may not appear in desktop
-view immediately due to indexing delay — always verify via `ls` before reporting.
-
-**GUI automation** — For opening apps and interacting with windows, `browser_exec`
-is more reliable than shell commands. Use `subprocess.Popen(['notepad.exe', path])`
-to launch apps, but confirm with `ls` that the file exists first.
-
-**Path format** — Use `C:\\Users\\<user>\\` for Windows native tools in shell commands.
-Avoid `~/path` — bash interprets it differently than expected on Windows.
-
