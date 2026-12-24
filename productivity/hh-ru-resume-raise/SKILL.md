@@ -122,6 +122,16 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
 6. Проверка: снова GET страницы вакансии → `applicantVacancyResponseStatuses[<id>].negotiations.topicList` непуст, `usedResumeIds` содержит id выбранного резюме; вакансия видна в `https://hh.ru/applicant/negotiations`.
 7. Ошибки: HTTP 4xx/JSON с `error` (например `resume-incomplete` с `redirectUrl`, `hhcaptcha`/`recaptcha` в `data`) — не обходить капчу, сообщить пользователю. Письмо писать по скиллу `hh-ru-cover-letter`; текст уходит в том же запросе, отдельного шага «добавить письмо» нет.
 
+## Чтение и ответ в чате hh (chatik) — проверено 2026-12-24
+
+Чат отклика живёт на `chatik.hh.ru`; chatId берётся из ответа на отклик (`chat_id`) или из `applicantNegotiations.topicList[].chatId`.
+
+1. Чтение: GET `https://chatik.hh.ru/chat/<chatId>` с «iframe»-заголовками (`Accept: text/html,…`, `Accept-Language: ru-RU`, `Sec-Fetch-Site: same-site`, `Sec-Fetch-Mode: navigate`, `Sec-Fetch-Dest: iframe`, `Referer: https://hh.ru/applicant/negotiations`) — без них 406. В SSR-HTML есть JSON `"chatData":{"chat":{...}}`: `chat.messages.items[]` с `id`, `creationTime`, `text`, `type` (`SIMPLE`, `PARTICIPANT_JOINED`), `participantDisplay.name` и `participantDisplay.isBot`, `participantId`. Участники — в `resources.participants`. Бот-собеседник hh: `name: "ИИ-помощник"`, `isBot: true`, `participantId: 156098085` (код `RESOURCES.CHAT_PARTICIPANT` — тот же, что у служебных сообщений). Реальный рекрутер — обычный участник без бота (`Валерия`), его сообщения идут как SIMPLE от его participantId.
+2. Отправка: POST `https://chatik.hh.ru/chatik/api/send` (JSON `{"chatId": <int>, "idempotencyKey": "<uuid4>", "text": "<текст>"}`), заголовки `Content-Type: application/json`, `Origin: https://chatik.hh.ru`, `Referer: https://chatik.hh.ru/chat/<chatId>`, `X-Xsrftoken: <xsrfToken с hh.ru-страницы>`, `Cookie` превью-браузера. Ответ — JSON сообщения с его `id`, `creationTime`. Другие эндпоинты chatik: `/chatik/api/save`, `/chatik/api/delete_message`, `/chatik/api/mark_read`, `/chatik/api/message_reaction`, `/chatik/api/stop_ai_processing`.
+3. Ответ ИИ-помощника приходит через 3–20 с (иногда дольше) — перечитать чат через `sleep 15` и повторить, затем продолжить отвечать, пока бот задаёт вопросы. Когда бот пишет «Всё зафиксировал… Ответы уже у представителя работодателя», диалог завершён.
+4. Если пишет человек (не `isBot`) — не отвечать за пользователя: сообщить ему в Telegram (см. скилл `telegram-desktop-wayland`, `tg_fast.py`, аккаунт «Denis Shapkarin», чат «Денис»), что пришёл ответ на вакансию и нужен диалог с человеком.
+5. В ответах ИИ-помощнику не выдумывать опыт: отвечать только фактами из резюме; при расхождении с ранее данным ответом честно уточнять (бот это принимает: «Добавлю это к предыдущему ответу»).
+
 ## Rules and pitfalls
 - **Only click «Поднять в поиске»** (raise link). This is the single action of this task: no
   «Открыть», no «Дополнить», no visibility/search-settings edits, no «Откликнуться».
