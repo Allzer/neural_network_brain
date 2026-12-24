@@ -126,6 +126,15 @@ echo $?
 - [ ] Создать cron-задачу (`enabled_toolsets: ["terminal"]`, `deliver: inbox,telegram`), сделать пробный `run`.
 - [ ] Убедиться, что первый плановый прогон пришёл в inbox/Telegram.
 
+## Другой профиль Hermes (а не default)
+
+У каждого профиля своя партиция превью-браузера и свой cron:
+- Cookies профиля `<name>` лежат в `~/.config/Hermes/Partitions/hermes-preview-<name>/Cookies` (проверено: у профиля `glupi` — `hermes-preview-glupi`, hh.ru-сессия там своя, но того же аккаунта).
+- Скрипт кладётся в `~/.hermes/profiles/<name>/scripts/hh_resume_raise.py`, в копии меняются `COOKIE_DB` и `TMP_DB` (у каждой копии своя временная база, иначе гонка при одновременном запуске).
+- Задача создаётся из CLI: `hermes -p <name> cron create "every 2h" "<промпт>" --name "..." --deliver inbox`. CLI не умеет `enabled_toolsets` — после создания добить через API: `sys.path.insert(0, "~/.hermes/hermes-agent"); from cron.jobs import use_cron_store, update_job; with use_cron_store("~/.hermes/profiles/<name>"): update_job(job_id, {"enabled_toolsets": ["terminal"]})`.
+- Доставка: `inbox` работает и для не-default профиля (файлится в Inbox этого профиля, `cron_inbox` в `model_config` сессии); проверять через `hermes -p <name> cron runs <job_id>` → `delivery=delivered` и `~/.hermes/profiles/<name>/cron/output/<job_id>/`.
+- Два таких job'а на один аккаунт сайта не конфликтуют: серверный кулдаун всё равно блокирует; разнесённые расписания просто повышают шанс попасть в первое окно после кулдауна.
+
 ## Подводные камни
 
 - Сессия живёт, пока живы cookies превью-панели. Очистка данных браузера, выход из аккаунта или истёкший токен ломают скрипт — он должен честно печатать «не авторизован» и код 1, а не падать трейсбеком. Восстановление: войти в аккаунт в превью-панели заново.

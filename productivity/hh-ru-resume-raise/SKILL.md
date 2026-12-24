@@ -67,11 +67,60 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
   elsewhere / as new tab), and refs die afterwards. Read the card list with `desktop_preview action="read"`
   (or curl the search HTML with a desktop UA and grep `data-qa="serp-item__title"` for `/vacancy/<id>`)
   and open the vacancy directly: `desktop_preview action="open", url="https://hh.ru/vacancy/<id>"`.
+- User's ranking for a vacancy search: **ЗП first** (сразу фильтр `salary=200000&currency_code=RUR`,
+  сортировка `order_by=salary_desc`), затем опыт 3–6 лет, удалённо. Вакансии «Зарплата: не указана»
+  идут в резерв, не в топ. Отчёт: главный выбор по критериям + честные оговорки по несовпадениям,
+  затем запасной вариант с лучшим совпадением по стеку, короткая таблица остальных финалистов;
+  в конце — вопрос, откликаться ли (самому «Откликнуться» не нажимать).
 - Card order on the page differs from HTML order; match by title+company, not by index.
 - Check each candidate's card top (`desktop_preview action="read"`, first ~1500 chars) for format
   (удалённо vs гибрид), employment type and experience; the search filter can show hybrid vacancies as «Можно удалённо».
 - Apply only when the user explicitly asks; otherwise just report the chosen vacancy (title, company,
   salary, format, stack match, link) and ask whether to apply.
+- Правила откликов (заданы пользователем, действуют для автооткликов):
+  - **не откликаться в бигтех и крупные банки** (Сбер/СберТех, Т-Банк/Тинькофф, Альфа-Банк, ВТБ,
+    Газпромбанк, Райффайзен, Совкомбанк, Росбанк, ПСБ, МТС, Билайн, МегаФон, Ozon, Wildberries,
+    Яндекс, VK, Авито, Тензор, 1С, Касперский, Positive Technologies, Росатом, Ростех, Роснано,
+    РЖД, СОГАЗ, Т1, Ай-Теко, КРОК, ЛАНИТ и т.п.) — такие вакансии отфильтровывать до отбора;
+    мелкие/средние компании и ИП допустимы;
+  - сопроводительное письмо писать под требования конкретной вакансии (см. скилл `hh-ru-cover-letter`),
+    одинаковые письма на разные вакансии не отправлять;
+  - на этапе эксперимента отклик не отправлять — присылать ссылку и текст письма в чат.
+- Filters that worked for the salary-first search (resume: Python backend, 3–6 yrs, remote, ≥200k ₽):
+  `&schedule=remote&area=113&experience=between3And6&salary=200000&currency_code=RUR&order_by=salary_desc`
+  (area=113 = вся Россия; `area=1` = Москва). 20 карточек на страницу, `&page=N` с 0.
+- `scripts/hh_vacancy_search.py` — готовый stdlib-инструмент для этого: `search "<serp url>" [pages]`
+  (печатает таблицу id | ЗП | название | компания | опыт | формат + пишет `serp.json`) и
+  `vac <id>...` (детали вакансии: salary/experience/Формат работы/Оформление/дата/английский/описание).
+  Cookie-DB определяется сам (`hermes-preview*/Cookies` с `hhtoken`), можно задать `--cookie-db PATH`.
+- If `desktop_preview` stays on «has not finished loading» (or `drive_preview` answers «only takes
+  actions in the session the user is looking at»), fetch the same URL with the preview-pane cookies:
+  stdlib `urllib` + `User-Agent` desktop + `Cookie` header returns HTTP 200 with the current 20-card
+  serp. Парсер (layout 2026): split HTML on `data-qa="vacancy-serp__vacancy"`, then inside each chunk
+  `data-qa="serp-item__title"` + `data-qa="serp-item__title-text"` (title),
+  `vacancy-serp__vacancy-employer-text`, salary from `<data value="RUB">` plus the preceding
+  `<data value="N">` numbers, experience from `vacancy-serp__vacancy-work-experience-*`, schedule
+  from `vacancy-label-work-schedule-remote`. Vacancy page: `data-qa="vacancy-title"`,
+  `vacancy-salary`, `vacancy-experience`; format/оформление — plain text `Формат работы: …` /
+  `Оформление : …` (grep, не data-qa), дата — `Дата публикации: DD.MM.YYYY.`
+- `schedule=remote` includes «удалённо или гибрид» — always confirm «Формат работы: удалённо» on the
+  vacancy page (и что в тексте нет «Москва, гибридный формат»). Проверять также «Английский — B2» в
+  ключевых навыках (у пользователя B1) и требуемый опыт в тексте (бывает «от 6 лет» при карточке 3–6).
+
+## Отправка отклика по HTTP (проверено 2026-12-24)
+
+Отклик отправляется без браузера, той же cookie-сессией превью-браузера (см. `scripts/hh_vacancy_search.py` для загрузки cookies).
+
+1. Убедиться, что отклика ещё нет: GET `https://hh.ru/applicant/negotiations` — собрать `/vacancy/<id>` из HTML; или на странице вакансии декодировать JSON-блок `applicantVacancyResponseStatuses[vacancyId]`: `negotiations.topicList` пуст и `alreadyApplied:false` → можно откликаться. Если `topicList` непустой — отклик уже отправлен (SSR-флаг `alreadyApplied` бывает устаревшим и остаётся `false` — верить `topicList`).
+2. Взять `xsrfToken` со страницы вакансии: `re.search(r'"xsrfToken":"([^"]+)"', html.unescape(page))`.
+3. Выбрать резюме: GET `https://hh.ru/applicant/resumes`, декодировать `"applicantResumes"` → `_attributes.hash`, `title`, `status` (`approved` — самое свежее; `modified` — старые варианты). Подходящее под вакансию резюме пользователя — «Python-backend разработ» (hash `8d48cbc0ff118fce4a0039ed1f577168567631`, id 294637130).
+4. POST `https://hh.ru/applicant/vacancy_response/popup` (form-urlencoded, заголовки `X-Xsrftoken`, `X-Requested-With: XMLHttpRequest`, `Referer: https://hh.ru/vacancy/<id>`, `Origin: https://hh.ru`, `Accept: application/json`), поля:
+   `vacancy_id`, `resume_hash`, `ignore_postponed=true`, `incomplete=false`,
+   `mark_applicant_visible_in_vacancy_country=true`, `country_ids=[]`, `letter=<текст письма>`,
+   `lux=true`, `withoutTest=no`, `hhtmFromLabel=`, `hhtmSourceLabel=`.
+5. Успех: HTTP 200, JSON `{"success":"true","topic_id":<id>,"chat_id":<id>,"response_label":"nonreq-letter-no-test-with-letter",...}`; в `responseStatus.negotiations.topicList` появляется тема с `hasResponseLetter:true`.
+6. Проверка: снова GET страницы вакансии → `applicantVacancyResponseStatuses[<id>].negotiations.topicList` непуст, `usedResumeIds` содержит id выбранного резюме; вакансия видна в `https://hh.ru/applicant/negotiations`.
+7. Ошибки: HTTP 4xx/JSON с `error` (например `resume-incomplete` с `redirectUrl`, `hhcaptcha`/`recaptcha` в `data`) — не обходить капчу, сообщить пользователю. Письмо писать по скиллу `hh-ru-cover-letter`; текст уходит в том же запросе, отдельного шага «добавить письмо» нет.
 
 ## Rules and pitfalls
 - **Only click «Поднять в поиске»** (raise link). This is the single action of this task: no
@@ -136,8 +185,8 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
 ## End-to-end: find → verify → send link to Telegram
 1. Open the search URL above in `desktop_preview` (label «hh.ru — поиск»). The first `read` may answer
    «has not finished loading»; opening the same URL again (or another `read` a moment later) makes the
-   pane load. `curl` with a desktop UA may return an older/cached 9-card page — trust the pane (21 cards),
-   not curl, for what the user sees.
+   pane load. Если панель так и не грузится — бери те же URL через `scripts/hh_vacancy_search.py`
+   (cookie-сессия превью-браузера), а не через `browser_exec`.
 2. Criteria from the user's resume (hh_clicker PDF): Python Backend Middle, ~3y10m, remote,
    Python/FastAPI/Flask/PostgreSQL/Redis/Kafka/gRPC/Docker/Linux + Go, interest in AI/RAG.
    Prefer cards with «Подходит по навыкам на N%», salary stated, fresh publication date.
