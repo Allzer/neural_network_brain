@@ -38,6 +38,12 @@ metadata:
 `%APPDATA%\Hermes\...`) — точный путь не проверен, найди фактический:
 `find ~ -name Cookies -path '*Partitions*' 2>/dev/null`.
 
+Проверено на Windows 10 (Hermes Desktop, профиль `glupi`): база лежит в
+`%APPDATA%\Hermes\Partitions\hermes-preview-<профиль>\Network\Cookies` (обрати внимание на `Network\` в пути
+у Electron/Chromium нового поколения), `value` у `hhtoken`/`hhuid`/`hhul` открытым текстом, `encrypted_value`
+пуст — DPAPI не применяется. Готовая Windows-копия скрипта: `hh-ru-resume-raise/scripts/hh_resume_raise_windows.py`
+(дополнительно: DNS-фолбэк через DoH `8.8.8.8`, если системный резолвер не отвечает при VPN).
+
 Диагностика (копия обязательна — Chromium может держать лок):
 
 ```bash

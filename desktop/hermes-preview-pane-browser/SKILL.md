@@ -2,7 +2,7 @@
 name: hermes-preview-pane-browser
 description: "Use when asked to open a browser/page in Hermes' right panel"
 version: 1.0.0
-platforms: [linux]
+platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [hermes, desktop, preview, browser, right-panel]

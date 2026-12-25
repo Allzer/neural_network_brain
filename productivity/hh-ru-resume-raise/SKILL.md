@@ -2,7 +2,7 @@
 name: hh-ru-resume-raise
 description: "Use when asked to raise hh.ru resumes in search."
 version: 1.0.0
-platforms: [linux]
+platforms: [linux, macos, windows]
 metadata:
   hermes:
     tags: [hh, hh-ru, resume, job-search, preview-pane]
@@ -59,6 +59,18 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
 - Telegram delivery is per-profile: `deliver: inbox,telegram` only works in a profile that (a) holds the bot token in its OWN `.env` — the gateway refuses to let two profiles share one token — and (b) has a home channel (`chat_id`) set there, e.g. via `/sethome` in the bot chat. Otherwise the run is blocked before any model call (`blocked_config: … has no gateway credentials configured`) or delivery fails with `No home channel set`. Keep exactly ONE job, in the token-owning profile (`~/.hermes/profiles/<name>/cron/jobs.json`) — a same-named duplicate in `~/.hermes/cron/jobs.json` is a silent no-op. Verify with `hermes send --to telegram --json` (bare target proves the home channel; `message_id` is the proof) and `hermes cron run <job_id>`, then check the `delivered to telegram:<chat> via live adapter … message_id=` log line. Transient Telegram timeouts happen — re-verify instead of reconfiguring. Details: `hermes-agent` skill, `references/messaging-delivery-and-profiles.md`.
 - Cooldown is enforced server-side; a run during cooldown must report the time from `nextTouchAt`
   and never claim a raise.
+
+## Windows (профиль glupi) — рабочая копия скрипта
+- Cookie-база превью-панели на Windows (Electron userData): `%APPDATA%\Hermes\Partitions\hermes-preview-<профиль>\Network\Cookies` (у `glupi` — `hermes-preview-glupi`); значения `hhtoken`/`hhuid`/`hhul` лежат в `value` открытым текстом, `encrypted_value` пуст — читается так же, как на Linux.
+- Скрипт-копия: `scripts/hh_resume_raise_windows.py` (развёрнут в `%LOCALAPPDATA%\hermes\profiles\glupi\scripts\hh_resume_raise.py`, это и есть `HERMES_HOME/scripts/` для cron профиля glupi). Отличия от Linux-версии: пути cookie DB/TMP_DB (TMP — в `<profile>/cache/scratch/`), чтение cookie только для `host_key in ('hh.ru','.hh.ru')`, при блокировке файла — read-only подключение к живой базе, UA под Windows.
+- **DNS-фолбэк**: при сбое системного резолвера (встречалось при включённом AmneziaVPN: `getaddrinfo failed` для hh.ru, при этом HTTPS до 8.8.8.8 работает) скрипт патчит `socket.getaddrinfo` и резолвит через DoH `https://8.8.8.8/resolve?name=<host>&type=A`. Без фолбэка скрипт падал с «не удалось открыть профиль».
+- Карточка со признаками `canTouch=false` и `nextTouchAt=null` в `applicantResumes` = «Многие не видят ваше резюме» (поднимать нельзя) — скрипт выносит её в строку «Не поднимается (ограниченная видимость)», а не в «кулдаун».
+- Cron в профиле `glupi`: `cronjob_manage action=create`, `no_agent: true`, `script: "hh_resume_raise.py"`, `schedule: "every 2h"`, `deliver: "telegram"`. `deliver: "inbox,telegram"` с `no_agent` отклоняется («deliver 'inbox' needs an agent run»); если нужен Inbox — делать agent-задачу с `enabled_toolsets: ["terminal"]` и промптом «запусти `python <abs>/scripts/hh_resume_raise.py` и верни stdout». Interpreter для `.py` cron выбирает сам (`sys.executable` Hermes / managed store python) — скрипт только на stdlib, поэтому запускается из коробки. Проверка: `cronjob_manage action=run`, затем `cron/output/<job_id>/*.md` и строка `delivered to telegram:<chat> via live adapter … message_id=` в `logs/agent.log`.
+- Профиль `glupi` держит `TELEGRAM_BOT_TOKEN` + `TELEGRAM_HOME_CHANNEL` в своём `.env`, доставка `deliver: telegram` проверена (message доставлено).
+- Путь к кастомным скиллам (перенастроено 24.12.2026): `skills.create_dir: ~/Github/neural_network_brain/` — `~` раскрывается в домашний каталог каждой ОС (Linux `/home/denis/...` = репозиторий; Windows `C:\Users\dshap\Github\neural_network_brain` — junction на `F:\github\neural_network_brain`, создан `mklink /J`). Одна строка конфига работает на обеих машинах. Абсолютный POSIX-путь в create_dir на Windows превращается в `C:\home\denis\...` (мёртвая копия) — так делать нельзя.
+- Сканер скиллов делает `rglob SKILL.md` по всему корню create_dir (исключаются `.git`, `.archive`, `.hermes-dist`, венвы и т.п.). Поэтому копию встроенных скиллов в репозитории держим в `.archive/hermes/skills`, иначе в индексе всплывают лишние (`google-workspace`, `windows-desktop-file-creation`).
+- `platforms:` во frontmatter — гейт показа в индексе по ОС хоста: `platforms: [linux]` скрывает скилл на Windows (но `skill_view(name)` по имени всё равно его грузит). Кросс-платформенные скиллы помечать `[linux, macos, windows]`; `kde-*` и `telegram-desktop-wayland` — только `[linux]`.
+- Правку `config.yaml` файловыми тулами Hermes не даёт — только `hermes -p glupi config set <key> <value>` (проверка: `hermes -p glupi config get <key>`).
 
 ## Searching for vacancies
 - Search URL (remote, Moscow, 1–3 yrs): `https://hh.ru/search/vacancy?text=Python+backend+%D1%80%D0%B0%D0%B7%D1%80%D0%B0%D0%B1%D0%BE%D1%82%D1%87%D0%B8%D0%BA&schedule=remote&area=1&experience=between1And3&order_by=relevance`
