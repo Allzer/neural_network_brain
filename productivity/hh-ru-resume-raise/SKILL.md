@@ -157,9 +157,25 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
   подписи «Оформление» и следующий за ней текст вроде «Договор ГПХ с ИП» / «Трудовой договор») плюс по
   словам в описании («Оформление по ТК РФ», «ГПХ», «самозанятый»), английский — по строке
   «Английский — B1/B2» в ключевых навыках.
-- После уведомления о фоновой делегации ход считается unattended: heredoc `python3 - <<'EOF'`
-  блокируется как опасный (как и `python3 -c`). Сохраняй вспомогательный код в `.py` через write_file и
-  запускай `python3 /path/script.py`, либо вызывай готовый `scripts/hh_vacancy_search.py vac <id>...`.
+- После уведомления о фоновой делегации ход считается unattended: heredoc `python3 - <<'EOF'` блокируется как опасный (как и `python3 -c`). Сохраняй вспомогательный код в `.py` через write_file и запускай `python3 /path/script.py`, либо вызывай готовый `scripts/hh_vacancy_search.py vac <id>...`.
+
+## Ежедневный cron-поиск вакансий
+- Скрипт: `scripts/hh_vacancy_daily.py` (боевая копия — `~/.hermes/profiles/glupi/scripts/hh_vacancy_daily.py`).
+  Cron-задача `20ea1e4d6149` «Поиск вакансий hh.ru (ежедневно)»: расписание `0 10 * * *` (Europe/Moscow),
+  `no_agent: true`, `script: hh_vacancy_daily.py`, `deliver: telegram` (home channel 908752273), `wrap_response: off`.
+- Что делает скрипт: 6 запросов × 2 стр. (`schedule=remote`, `area=113`, `experience=between3And6`,
+  `salary=200000`, `order_by=publication_time`), отсев по названию/блэклисту, проверка карточки — строго
+  «Формат работы: удалённо» (ровно «удалённо», остальные варианты отбрасываются), «Опыт работы : 3–6 лет»,
+  ЗП: указанная ≥ 200k или не указана, есть Python, нет Django/DRF, нет fullstack, нет «от 4+ лет».
+  В stdout печатаются только сообщения о новых подходящих вакансиях; пустой stdout = cron молчит (watchdog).
+- Состояние (дедупликация по id): `~/.hermes/profiles/glupi/hh_vacancy_state.json`, поле `seen`
+  (`applied` / `prefiltered` / `skipped:<причина>` / `matched` / `sent`, хранится 45 дней). Лог:
+  `~/.hermes/profiles/glupi/logs/hh_vacancy_daily.log`. Для тестов: `HH_VACANCY_STATE=/tmp/x.json python3 ...`.
+- Тестовый прогон вручную: `cronjob_manage action=run job_id=20ea1e4d6149`, затем `hermes -p glupi cron runs
+  20ea1e4d6149` и посмотреть state. Если ложно срабатывает — сначала проверить `skipped:...` в логе и
+  расширить `BAD_TITLE_RE` / `BLACK_COMPANY` в скрипте (примеры мусора, который просочился: SRE-руководитель
+  Uzum Bank, «Разработчик Jira» БКС, «Автор дисциплин по ИБ» Skypro, «Разработчик С++» с кириллической С,
+  fullstack-«Разработчик ИИ-систем» Burger King — всё это уже отсечено).
 
 ## Отправка отклика по HTTP
 
