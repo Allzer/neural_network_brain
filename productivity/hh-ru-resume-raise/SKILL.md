@@ -111,6 +111,22 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
   - сопроводительное письмо писать под требования конкретной вакансии (см. скилл `hh-ru-cover-letter`),
     одинаковые письма на разные вакансии не отправлять;
   - на этапе эксперимента отклик не отправлять — присылать ссылку и текст письма в чат.
+- **Актуальные критерии пользователя (уточнено):** опыт строго 3–6 лет (фильтр `experience=between3And6`
+  + «Опыт работы : 3–6 лет» на карточке), только **удалённо** — на странице вакансии должно быть ровно
+  «Формат работы: удалённо»; «удалённо или гибрид», «на месте работодателя или удалённо»,
+  «удалённо или разъездной» не подходят. Вакансия должна подходить под резюме (стек Python/FastAPI/Flask,
+  PostgreSQL, Redis/Kafka, Docker, pytest; без обязательных Django/DRF, React, PHP, C#, Node.js; без
+  senior/lead/fullstack). Подходящую вакансию — ссылку с кратким описанием — отправлять в Telegram через
+  бота: `hermes -p glupi send --to telegram 'текст со ссылкой'` (отвечает `success: true`, `message_id`).
+  Telegram Desktop для «пришли в телеграм» не нужен — пользователь подтвердил, что бот подходит.
+- Тестовый прогон (6 запросов × 2 стр., `between3And6` + `salary=200000`, 124 карточки) дал 13 строго
+  удалённых вакансий; после разбора описаний под резюме подходит только 141101989 (Aston, Python-разработчик,
+  удалённо, 3–6 лет, ЗП не указана; Flask/FastAPI, Kafka, PostgreSQL, NoSQL, S3, pytest, Docker).
+  140871196 (AI/LLM, Production IT, 200–250k, удалённо) требует Django 4/5 + DRF в проде и ГПХ —
+  не подходит; 139997487 (MadOut, gamedev) требует 6 лет и Node/TS; ETL/DWH/DS/QA/Flutter — не backend.
+- В `serp.json` компания часто пустая (например, `team_account` / рекрутинговые вакансии) — название
+  компании брать из `data-qa="vacancy-company-name"` карточки, а не из выдачи, и только потом
+  применять блэклист (иначе Ozon Банк с пустой компанией в выдаче проходит фильтр).
 - Filters that worked for the salary-first search (resume: Python backend, 3–6 yrs, remote, ≥200k ₽):
   `&schedule=remote&area=113&experience=between3And6&salary=200000&currency_code=RUR&order_by=salary_desc`
   (area=113 = вся Россия; `area=1` = Москва). 20 карточек на страницу, `&page=N` с 0.
