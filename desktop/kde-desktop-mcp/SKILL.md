@@ -50,8 +50,10 @@ already be there. Seeded entry: `tg_send` (Telegram one-shot send, mirrors the
 `telegram-desktop-wayland` skill's `scripts/tg_fast.py`; if that skill script changes, re-save it
 through `script_save` — the registry copy is what `script_run` executes).
 
-Coordinates: logical px (1969x1108 here). Spectacle PNG pixels = logical × 1.3 — divide screenshot
-pixels by the scale (or have `vision_analyze` report the centre and convert).
+Coordinates: logical px. The scale is per-session (seen 1.3 at 2560×1440 and 1.35 at 1920×1080 → logical
+1422×800): derive it from the fullscreen screenshot width ÷ the logical screen width (or window geometry) rather
+than trusting a fixed number. `screenshot(window=…)` returns a DIFFERENT pixel size than the fullscreen capture
+(2096×1197 for a 1422×756 window once) — never mix the two when converting coordinates.
 
 ## Verify / debug
 
@@ -104,6 +106,18 @@ pixels by the scale (or have `vision_analyze` report the centre and convert).
   session freezes its `tools[]` at start, so newly added tool names only become callable after
   `reload.mcp` (desktop Settings → Возможности → MCP → Save) or in a new chat; `hermes mcp test kde`
   confirms the server-side discovery on its own.
+- `click` stops at ±4 logical px, fine for buttons/menu items but too coarse for small canvas interiors
+  (bucket-fill seeds). For sub-pixel placement run the closed-loop `Painter.move_to(x, y, tol=1.0)` from
+  `kde-wayland-window-control` → `scripts/kdraw.py` (and `references/kolourpaint-drawing.md` for painting).
+- KWin-script cursor reads must carry a unique tag per call (uuid) — a fixed tag returns stale journal lines
+  and closed-loop moves then thrash (a drag with the button down once grabbed a title bar and un-maximized
+  the window).
+- After `Ctrl+N` in an app a NEW window appears with the same geometry: re-read `list_windows` and pass the
+  new uuid as `activate` for later clicks — the old window stays behind it.
 - `hermes mcp disable/enable kde` rewrites `config.yaml` but does NOT restart the already-connected
   child process (gateway reconcile does not fire on that toggle alone) — kill the pid if you need the
   new code in the live connection.
+- `window_action maximize` sometimes returns ok with `maximizeMode` still 0 — call it again (the retry
+  stuck).
+- Screenshots (fullscreen and `window=…`) include the pointer's brush-preview dot in paint apps — move
+  the pointer off the canvas before pixel checks; the preview is not image content (Undo stays disabled).

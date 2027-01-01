@@ -82,17 +82,18 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
 - Кандидат — Python backend (Middle, ~3 г 10 мес): **не предлагать fullstack-вакансии (React/TS/Go-фронт) и senior/lead-позиции** — пользователь их отклоняет; ориентироваться на middle-backend с порогом «от 2–3 лет».
 - User's ranking for a vacancy search: **ЗП first** (сразу фильтр `salary=200000&currency_code=RUR`,
   сортировка `order_by=salary_desc`), затем опыт 3–6 лет, удалённо. Вакансии «Зарплата: не указана»
-  идут в резерв, не в топ. Отчёт: главный выбор по критериям + честные оговорки по несовпадениям,
-  затем запасной вариант с лучшим совпадением по стеку, короткая таблица остальных финалистов;
-  в конце — вопрос, откликаться ли (самому «Откликнуться» не нажимать).
+  в обычном ранжировании — резерв, не топ; в режиме отправки по критериям «3–6 лет + строго удалённо
+  + подходит под резюме» допустимы с пометкой «ЗП не указана». Отчёт: главный выбор по критериям +
+  честные оговорки по несовпадениям, затем запасной вариант с лучшим совпадением по стеку, короткая
+  таблица остальных финалистов; в конце — вопрос, откликаться ли (самому «Откликнуться» не нажимать).
 - Жёсткий фильтр по профилю пользователя (Python backend Middle, стаж ~3 г 10 мес): только
   backend-вакансии без фронтенда (React/Vue/TypeScript/Go/Perl в задачах — отбрасывать, даже если
   в названии Python) и без senior/lead-грейда. Карточка «Опыт 3–6 лет» не гарантирует отсутствие
   сеньорских требований — читать текст: «Senior» в названии, «от 4 лет», «от 5 лет» для него не
   подходят (порог «от 3 лет» — подходит). Подходят Middle/Middle+.
-- Middle-вакансии часто лежат в фильтре `experience=between1And3` — искать и `between1And3`,
-  и `between3And6` (с `salary=200000&currency_code=RUR&order_by=salary_desc&schedule=remote&area=113`),
-  третьим запросом при необходимости `text=backend+Python`.
+- Текущие критерии пользователя — опыт строго 3–6 лет (`experience=between3And6`), поэтому фильтр
+  `between1And3` не использовать (раньше он брался, потому что часть middle-вакансий лежит там).
+  Третий запрос при необходимости — `text=backend+Python`; параметры `salary=200000&currency_code=RUR&order_by=salary_desc&schedule=remote&area=113`.
 - Оформление: поля `oformlenie`/`work_format` из `vac_info()` часто обрезаются на `Оформление : <span cl` —
   не доверять им. Проверять сырой HTML (`Договор ГПХ с ИП`, `Трудовой договор`, `workFormats`,
   `hiringFormats`) и текст описания («Оформление по ТК РФ», «Работа в статусе самозанятого»).
@@ -119,11 +120,14 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
   senior/lead/fullstack). Подходящую вакансию — ссылку с кратким описанием — отправлять в Telegram через
   бота: `hermes -p glupi send --to telegram 'текст со ссылкой'` (отвечает `success: true`, `message_id`).
   Telegram Desktop для «пришли в телеграм» не нужен — пользователь подтвердил, что бот подходит.
-- Тестовый прогон (6 запросов × 2 стр., `between3And6` + `salary=200000`, 124 карточки) дал 13 строго
-  удалённых вакансий; после разбора описаний под резюме подходит только 141101989 (Aston, Python-разработчик,
-  удалённо, 3–6 лет, ЗП не указана; Flask/FastAPI, Kafka, PostgreSQL, NoSQL, S3, pytest, Docker).
-  140871196 (AI/LLM, Production IT, 200–250k, удалённо) требует Django 4/5 + DRF в проде и ГПХ —
-  не подходит; 139997487 (MadOut, gamedev) требует 6 лет и Node/TS; ETL/DWH/DS/QA/Flutter — не backend.
+- Как отбирать под критерии «3–6 лет + строго удалённо + подходит под резюме»: после серверного фильтра
+  и дедупа гнать заголовки через быстрый блэклист (fullstack, senior, lead, ведущий, php, django, nestjs,
+  react, vue, typescript, c#, .net, java, 1с, qa, тестировщик, dwh, etl, data engineer, data scientist,
+  ml, flutter, go) — это сжимает ~120 карточек до ~30, потом тянуть карточки. «Опыт 3–6 лет» в карточке
+  не гарантирует: в тексте бывает «Senior»/«от 6 лет»/Node.js/C#/Java/ГПХ/проектная занятость — читать
+  описание целиком. После строгого remote-фильтра подходящих обычно единицы — лучше отправить одну и
+  честно сказать, чем самому расширять критерии. ЗП без указания не блокирует отправку: отправлять
+  с пометкой «ЗП не указана».
 - В `serp.json` компания часто пустая (например, `team_account` / рекрутинговые вакансии) — название
   компании брать из `data-qa="vacancy-company-name"` карточки, а не из выдачи, и только потом
   применять блэклист (иначе Ozon Банк с пустой компанией в выдаче проходит фильтр).
@@ -156,7 +160,12 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
   (`<span cl`) или пустоту, а `english` — пусто: подтверждай оформление по сырому HTML (первое вхождение
   подписи «Оформление» и следующий за ней текст вроде «Договор ГПХ с ИП» / «Трудовой договор») плюс по
   словам в описании («Оформление по ТК РФ», «ГПХ», «самозанятый»), английский — по строке
-  «Английский — B1/B2» в ключевых навыках.
+  «Английский — B1/B2» в ключевых навыках. Сначала вырезать `<script>`/`<style>` и только потом искать
+  «Оформление :» — иначе первое вхождение слова «Оформление» попадается в i18n-ключах JSON
+  (`employer.vacancy...hiringFormats`, `vacancy.header.conditions.prefix`). Формат работы: взять видимый
+  текст между «Формат работы:» и «Сейчас эту вакансию смотрят» и сравнивать ровно с «удалённо» —
+  «удалённо или гибрид», «на месте работодателя или удалённо», «удалённо или разъездной» отсекать.
+  Опыт на странице виден как «Опыт работы : 3–6 лет» (в тексте описания бывает «от 6 лет» — проверять и его).
 - После уведомления о фоновой делегации ход считается unattended: heredoc `python3 - <<'EOF'` блокируется как опасный (как и `python3 -c`). Сохраняй вспомогательный код в `.py` через write_file и запускай `python3 /path/script.py`, либо вызывай готовый `scripts/hh_vacancy_search.py vac <id>...`.
 
 ## Ежедневный cron-поиск вакансий
@@ -200,7 +209,7 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
 2. Отправка: POST `https://chatik.hh.ru/chatik/api/send` (JSON `{"chatId": <int>, "idempotencyKey": "<uuid4>", "text": "<текст>"}`), заголовки `Content-Type: application/json`, `Origin: https://chatik.hh.ru`, `Referer: https://chatik.hh.ru/chat/<chatId>`, `X-Xsrftoken: <xsrfToken с hh.ru-страницы>`, `Cookie` превью-браузера. Ответ — JSON сообщения с его `id`, `creationTime`. Другие эндпоинты chatik: `/chatik/api/save`, `/chatik/api/delete_message`, `/chatik/api/mark_read`, `/chatik/api/message_reaction`, `/chatik/api/stop_ai_processing`.
 3. Перед каждым ответом перечитывать чат: пользователь может сам написать в чат между шагами (сообщение от его participantId), и отвечать нужно на последнюю реплику бота, а не на ту, что была при первом чтении.
 4. Ответ ИИ-помощника приходит через 3–20 с (иногда дольше) — перечитать чат через `sleep 15` и повторить, затем продолжать отвечать, пока бот задаёт вопросы. Когда бот пишет «Всё зафиксировал… Ответы уже у представителя работодателя», диалог завершён.
-5. Если пишет человек (не `isBot`) — не отвечать за пользователя: сообщить ему в Telegram (см. скилл `telegram-desktop-wayland`, `tg_fast.py`, аккаунт «Denis Shapkarin», чат «Денис»), что пришёл ответ на вакансию и нужен диалог с человеком.
+5. Если пишет человек (не `isBot`) — не отвечать за пользователя: сообщить ему в Telegram через бота (`hermes -p glupi send --to telegram '…'`), что пришёл ответ на вакансию и нужен диалог с человеком (Telegram Desktop с `tg_fast.py` — только если пользователь явно попросит писать с его аккаунта).
 6. В ответах ИИ-помощнику не выдумывать опыт: отвечать только фактами из резюме; при расхождении с ранее данным ответом честно уточнять (бот это принимает: «Добавлю это к предыдущему ответу»).
 
 ## Rules and pitfalls
@@ -275,9 +284,10 @@ Use the self-contained script instead: `~/.hermes/scripts/hh_resume_raise.py` (c
    the whole text: salary, experience, employment/format ("Формат работы: удалённо" vs гибрид),
    **оформление** (трудовой договор vs ГПХ/самозанятый/ИП — a real downside worth reporting),
    stack requirements, publication date, active «Откликнуться» button.
-4. Send the link with `telegram-desktop-wayland`'s `tg_fast.py 'text with https://hh.ru/vacancy/<id>'`:
-   it switches to «Denis Shapkarin» and opens chat «Денис» by itself. After a suspicious exit code
-   (e.g. 6 with a window-switcher on the screenshot) take a fresh spectacle shot and confirm the
-   bubble + preview card + ✓✓ and empty input before considering a resend.
+4. Отправить ссылку в Telegram через бота: `hermes -p glupi send --to telegram --json 'текст со ссылкой'`
+   → `success: true`, `chat_id`, `message_id` (это и есть подтверждение доставки в чат «Денис»).
+   Пользователь подтвердил, что уведомления через бота подходят; Telegram Desktop (`tg_fast.py`,
+   аккаунт «Denis Shapkarin») для ссылок на вакансии не нужен — только если пользователь сам
+   попросит писать с его аккаунта в конкретный чат.
 5. Report: title, company, salary, format/оформление, stack match, link, what was sent to Telegram
    and when; ask before applying (never click «Откликнуться» unasked).

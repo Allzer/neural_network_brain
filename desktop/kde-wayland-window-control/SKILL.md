@@ -28,6 +28,7 @@ recipe here when the MCP tools are not available in the session or the task need
 - Clicking a UI element and typing/sending text inside a native Wayland app (uinput virtual mouse/keyboard,
   clipboard paste, KWin cursorPosition feedback).
 - Locating UI targets from a Spectacle screenshot with `vision_analyze(region=…)`.
+- Painting/drawing on a canvas app with the pointer (uinput drag strokes, bucket fill) — Part 3.
 
 ## Environment this was proven on
 - Fedora, KDE Plasma (Wayland session), `kwin 6.8.4`, KWin D-Bus service `org.kde.KWin`.
@@ -146,6 +147,16 @@ without sudo).
   loop (estimate gain, move, re-read, update gain, stop at |error| ≤ 4 logical px) and then clicks BTN_LEFT.
 - Convert screenshot pixels to logical coords: divide by the display scale (1.3 here: 2560×1440 PNG ↔ 1969×1108
   logical). `round(px / 1.3)`.
+- **Every cursor-read script needs a unique tag** (e.g. `CURPOS<uuid4hex>`): `journalctl -n …` also returns lines
+  from earlier runs, so a reused tag returns a stale position and closed-loop moves thrash — a drag with the button
+  down can even grab a title bar and un-maximize the window. Retry the parse over a few 60–80 ms sleeps rather
+  than one fixed long sleep.
+- When calling qdbus from Python pass the member as ONE dotted argv (`org.kde.kwin.Scripting.loadScript`);
+  passing `org.kde.kwin.Scripting` and `loadScript` as two args fails with "Cannot find 'org.kde.kwin.Scripting'
+  in object /Scripting".
+- Measured gain for a continuous stream of 6–10-unit steps (~4 ms apart) is ≈1.8–1.9 logical px per unit; it drops
+  sharply for single tiny moves. Open-loop drawing with a wrong gain scales the whole figure (a circle came out
+  0.6×), so either calibrate the gain first or re-sync with the closed loop every few path points (see Part 3).
 
 ### Locating the target and verifying
 - Take a Spectacle screenshot, then `vision_analyze` with `region=[x1,y1,x2,y2]` crops of the relevant area
@@ -179,4 +190,47 @@ without sudo).
 - `scripts/uinput_ctl.py` — ctypes uinput mouse/keyboard (`UinputMouse.move_rel/click`, `UinputKeyboard.tap/combo`).
 - `scripts/pos_and_click.py` — closed-loop pointer positioning from KWin cursorPos, optional click.
 - `scripts/get_cursor.sh` — prints current logical pointer position.
+- `scripts/kdraw.py` — `Painter` + `read_cursor()` with unique-tag cursor reads, `move_to`, `down/up/click`.
+- `scripts/pen.py` — `Pen.stroke(pts)` closed-loop drag stroke along logical-pixel points.
 Copy them into the scratch dir (they resolve `uinput_ctl` next to themselves; `get_cursor.sh` honours `KWIN_SCRATCH`).
+
+## Part 3 — Drawing on a canvas app with the pointer (KolourPaint)
+
+Task class: «нарисуй в открытой программе <…>» — the user watches the pointer move, so draw with real uinput
+`BTN_LEFT` drags (never write the PNG directly). Scripts `scripts/kdraw.py` + `scripts/pen.py`: copy both next to
+`uinput_ctl.py` into the scratch dir and run with `/usr/bin/python3`. Worked example, UI coordinates and helper
+snippets: `references/kolourpaint-drawing.md`.
+
+1. Map canvas → logical px from the FULLSCREEN screenshot only: find the biggest white row run (PIL, no numpy
+   needed), take its bbox, derive scale = screenshot_w / logical_screen_w (here 1920 px ↔ 1422 logical = 1.35),
+   then one 400×300 canvas px at 100 % zoom = 1 logical px and canvas origin = logical (80, 103.7). Never do
+   coordinate math on `screenshot(window=…)` output — its pixel size differs from the desktop capture.
+2. Learn the UI from the same screenshot instead of guessing: toolbox buttons are icon clusters (connected
+   components of bright pixels) on a 2-column grid, the active tool is the cell whose background is lighter
+   (≈60,63,65); palette swatches are flat solid-colour squares (scan a row for runs ≥15 px); the foreground square
+   shows the current fg colour. KolourPaint toolbox, top-down: freeform/rect selection, ellipse-select/text,
+   line/pencil, eraser/brush, bucket/colour-picker, colour-eraser/spray, rounded-rect/rect, polygon/ellipse,
+   polyline/curve, zoom.
+3. Clean canvas: `Ctrl+Z` undoes one stroke; to start over use `Ctrl+N` — it opens the new document in a NEW
+   window, so switch every later `activate` target to its uuid from `list_windows`. Never use `Ctrl+A`+`Delete`:
+   Ctrl+A flips the active tool to rectangular selection and the next «strokes» only draw blue/yellow
+   marching-ant marquees that dirty the image.
+4. Black outlines first with the brush (fg = palette black): shapes and details in one pass, points every 2–3 px,
+   `Pen.stroke(pts, read_every=4..6)`; `p.click()` draws an ~8 px dot; at 100 % zoom the brush is ~8 canvas px
+   thick. Close every shape by overlapping the loop by 4–6 points.
+5. Colour fills with the bucket (Заливка): click the palette colour, click the bucket button, then click INSIDE
+   each closed outline. Do those seed clicks with `Painter.move_to(x, y, tol=1.0)` + `click()` — the MCP `click`
+   stops at ±4 px and misses small interiors. An 8-px brush outline with ≥4 px of interior fills cleanly (no
+   anti-alias leak); circles of radius ≤ 10 px drawn with that brush have no usable hole — make any fillable puff
+   radius ≥ 13 px.
+6. Draw the face details after the fill with fg black again, then switch colours (tear, blush) by another palette
+   click; re-click the brush button if you selected the bucket in between. A palette/tool click can be silently
+   lost — after every palette click sample the fg square pixel ((150,940) screen: black (0,0,0), yellow
+   (255,255,0), light-green (128,255,128), cyan (0,255,255)) and repeat the click if unchanged, otherwise the
+   next strokes come out in the previous colour. Small solid details (cyan tear) are best drawn as 2–3 overlapping
+   brush strokes of that colour, not an outline + bucket fill (an 8-px ring at that size leaves almost no hole).
+7. Verify after each phase with PIL on a fresh screenshot: exact-colour counts and bboxes inside the canvas crop
+   (yellow bbox must stay strictly inside the circle bbox) — cheaper and more reliable than a vision round-trip.
+   Use `vision_analyze` on the canvas crop for the aesthetic check only, with a wide-and-short crop (see references).
+   Move the pointer off the canvas before counting pixels: the brush draws a cursor preview dot that shows in
+   screenshots but is not image content (Undo stays disabled while only the preview exists).
